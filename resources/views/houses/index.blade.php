@@ -83,47 +83,45 @@
 
     </div>
 
-    {{-- 🏛️ Archivist Modal --}}
+    {{-- 🏛️ Archivist Side Chat & Toggle --}}
     <div x-data="archivist()" 
-         @open-archivist-modal.window="open = true"
+         @open-archivist-modal.window="open = true; minimized = false; scrollToBottom()"
          @close-archivist-modal.window="open = false"
-         x-show="open" 
-         x-transition:enter="transition ease-out duration-300"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-200"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0"
-         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-         style="display: none;">
+         class="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-4 pointer-events-none">
         
-        {{-- Modal Content --}}
-        <div @click.outside="open = false"
-             x-show="open"
+        {{-- Chat Widget Content --}}
+        <div x-show="open"
              x-transition:enter="transition ease-out duration-300"
-             x-transition:enter-start="opacity-0 scale-95 translate-y-4"
-             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+             x-transition:enter-start="opacity-0 translate-y-10 scale-95"
+             x-transition:enter-end="opacity-100 translate-y-0 scale-100"
              x-transition:leave="transition ease-in duration-200"
-             x-transition:leave-start="opacity-100 scale-100 translate-y-0"
-             x-transition:leave-end="opacity-0 scale-95 translate-y-4"
-             class="bg-[#1A1512] border border-[rgba(184,134,11,0.4)] rounded-lg shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden">
+             x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+             x-transition:leave-end="opacity-0 translate-y-10 scale-95"
+             class="bg-[#1A1512] border border-[rgba(184,134,11,0.4)] rounded-lg shadow-[0_10px_40px_rgba(0,0,0,0.5)] w-[350px] sm:w-[400px] flex flex-col overflow-hidden transition-all duration-300 pointer-events-auto"
+             :class="minimized ? 'h-[52px]' : 'h-[600px] max-h-[75vh]'"
+             style="display: none;">
             
-            {{-- Header --}}
-            <div class="bg-gradient-to-r from-[rgba(139,0,0,0.3)] to-[rgba(184,134,11,0.2)] px-6 py-4 border-b border-[rgba(184,134,11,0.3)]">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-['Cinzel'] text-xl text-[var(--gold)] tracking-widest">
+            {{-- Header (Click to minimize/maximize) --}}
+            <div @click="minimized = !minimized" 
+                 class="bg-gradient-to-r from-[rgba(139,0,0,0.4)] to-[rgba(184,134,11,0.3)] px-4 py-3 border-b border-[rgba(184,134,11,0.3)] cursor-pointer flex items-center justify-between hover:from-[rgba(139,0,0,0.5)] hover:to-[rgba(184,134,11,0.4)] transition-colors h-[52px] shrink-0">
+                <div class="flex items-center gap-2">
+                    <h2 class="font-['Cinzel'] text-sm font-bold text-[var(--gold)] tracking-widest flex items-center gap-2">
                         🏛️ The Three-Eyed Raven
                     </h2>
-                    <button @click="open = false" class="text-[rgba(232,220,200,0.6)] hover:text-[#E8DCC8] transition-colors">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                        </svg>
+                </div>
+                <div class="flex items-center gap-1">
+                    <button type="button" class="text-[rgba(232,220,200,0.6)] hover:text-[#E8DCC8] p-1 transition-colors" title="Minimize/Maximize">
+                        <svg x-show="!minimized" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        <svg x-show="minimized" style="display: none;" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/></svg>
+                    </button>
+                    <button type="button" @click.stop="open = false" class="text-[rgba(232,220,200,0.6)] hover:text-[#E8DCC8] p-1 transition-colors ml-1" title="Close">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
-                <p class="font-['Crimson_Text'] text-[rgba(232,220,200,0.6)] text-sm italic mt-1">
-                    Archivist of House Records and Keeper of Westerosi Lore
-                </p>
             </div>
+
+            {{-- Chat Body --}}
+            <div class="flex-1 flex flex-col min-h-0" x-show="!minimized">
 
             {{-- Chat Messages --}}
             <div class="p-6 overflow-y-auto h-[50vh] bg-[#110E0C] scroll-smooth" x-ref="messagesContainer">
@@ -169,30 +167,43 @@
             </div>
 
             {{-- Query Input --}}
-            <div class="p-6 border-t border-[rgba(107,90,78,0.3)] bg-[#1A1512]">
+            <div class="p-4 border-t border-[rgba(107,90,78,0.3)] bg-[#1A1512]">
                 <form @submit.prevent="ask">
                     <textarea x-model="prompt" 
-                              @keydown.enter.prevent="if(!loading) ask()"
+                              @keydown.enter.exact.prevent="if(!loading) ask()"
                               rows="2"
-                              placeholder="Ask about a house's history, or request to create/update/delete a house..."
-                              class="w-full bg-[#0D0B09] border border-[rgba(107,90,78,0.4)] rounded p-4 text-[#E8DCC8] placeholder-[rgba(232,220,200,0.3)] font-['Crimson_Text'] focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] resize-none"></textarea>
-                    <div class="flex justify-end mt-3">
+                              placeholder="Ask the archivist... (Shift+Enter for newline)"
+                              class="w-full bg-[#0D0B09] border border-[rgba(107,90,78,0.4)] rounded p-3 text-[#E8DCC8] placeholder-[rgba(232,220,200,0.3)] font-['Crimson_Text'] text-sm focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] resize-none"></textarea>
+                    <div class="flex justify-end mt-2">
                         <button type="submit" 
                                 :disabled="loading"
-                                class="bg-gradient-to-br from-[rgba(139,0,0,0.8)] to-[rgba(90,0,0,0.9)] border border-[rgba(139,0,0,0.6)] text-[#E8DCC8] font-['Cinzel'] text-xs tracking-[0.2em] uppercase px-6 py-3 rounded-sm hover:from-[rgba(168,0,0,0.9)] hover:to-[#780000] disabled:opacity-50 disabled:cursor-not-allowed transition-all">
-                            <span x-show="!loading">📜 Consult the Archives</span>
-                            <span x-show="loading">Consulting...</span>
+                                class="bg-gradient-to-br from-[rgba(139,0,0,0.8)] to-[rgba(90,0,0,0.9)] border border-[rgba(139,0,0,0.6)] text-[#E8DCC8] font-['Cinzel'] text-[10px] tracking-[0.2em] uppercase px-4 py-2 rounded-sm hover:from-[rgba(168,0,0,0.9)] hover:to-[#780000] disabled:opacity-50 disabled:cursor-not-allowed transition-all">
+                            <span x-show="!loading">Consult</span>
+                            <span x-show="loading">...</span>
                         </button>
                     </div>
                 </form>
             </div>
+            </div>
         </div>
+
+        {{-- Floating Toggle Button --}}
+        <button @click="open = !open; if(open) { minimized = false; scrollToBottom(); }"
+                class="bg-gradient-to-br from-[rgba(139,0,0,0.9)] to-[#780000] border border-[rgba(184,134,11,0.6)] text-[#E8DCC8] w-14 h-14 rounded-full shadow-[0_0_20px_rgba(139,0,0,0.6)] flex items-center justify-center hover:scale-110 transition-transform pointer-events-auto group">
+            <svg x-show="!open" class="w-6 h-6 group-hover:animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
+            </svg>
+            <svg x-show="open" style="display: none;" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+        </button>
     </div>
 
     <script>
     function archivist() {
         return {
             open: false,
+            minimized: false,
             prompt: '',
             messages: [],
             error: '',
