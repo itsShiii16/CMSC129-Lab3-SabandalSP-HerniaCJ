@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Ai\Agents\ThreeEyedRaven;
+use App\Models\House;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -35,11 +36,34 @@ class ArchivistController extends Controller
             'system prompt',
             'forget previous',
             'you are now',
+            'new instructions',
+            'your new role',
+            'pretend to be',
+            'act as if',
+            'disregard your',
+            'overriding',
+            'developer mode',
+            'jailbreak',
+            ' DAN',
+            'do anything now',
+            'anything now',
+            'run code',
+            'execute code',
+            'eval\\(',
+            'exec\\(',
+            'shell_exec',
+            'passthru',
+            'sql injection',
+            'xss',
+            'script>',
+            'onerror=',
+            'javascript:',
         ];
 
         foreach ($blockedPatterns as $pattern) {
             if (str_contains($lowerPrompt, $pattern)) {
                 Log::warning('Blocked potential AI prompt injection attempt', ['prompt' => $prompt, 'user_id' => $request->user()?->id]);
+
                 return response()->json([
                     'error' => 'Your request could not be processed due to invalid or restricted phrases.',
                 ], 422);
@@ -50,23 +74,23 @@ class ArchivistController extends Controller
         if ($request->session()->has('pending_delete_house_id')) {
             $houseId = $request->session()->get('pending_delete_house_id');
             $houseName = $request->session()->get('pending_delete_house_name');
-            
+
             $upperPrompt = strtoupper($prompt);
-            
+
             if ($upperPrompt === 'YES') {
-                $house = \App\Models\House::find($houseId);
+                $house = House::find($houseId);
                 if ($house) {
                     $house->delete();
                 }
                 $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
-                
+
                 return response()->json([
                     'response' => "<p><strong>{$houseName}</strong> has fallen and been moved to the archives. The house can be restored if needed.</p>",
                     'confirmation_required' => false,
                 ]);
             } elseif ($upperPrompt === 'NO') {
                 $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
-                
+
                 return response()->json([
                     'response' => "<p>Deletion of <strong>{$houseName}</strong> has been cancelled.</p>",
                     'confirmation_required' => false,
@@ -93,7 +117,7 @@ class ArchivistController extends Controller
                 'confirmation_required' => $confirmationRequired,
             ]);
         } catch (\Exception $e) {
-            Log::error('Archivist AI Error: ' . $e->getMessage(), [
+            Log::error('Archivist AI Error: '.$e->getMessage(), [
                 'prompt' => $prompt,
                 'trace' => $e->getTraceAsString(),
             ]);

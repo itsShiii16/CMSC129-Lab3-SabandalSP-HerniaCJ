@@ -27,7 +27,7 @@ class DeleteHouseTool implements Tool
         session()->put('pending_delete_house_id', $house->id);
         session()->put('pending_delete_house_name', $house->name);
 
-        return "Instruct the user: 'Are you sure you want to delete {$house->name}? This action cannot be undone. Reply YES to confirm or NO to cancel.' IMPORTANT: You MUST set confirmation_required to true in your response.";
+        return "You MUST set confirmation_required to TRUE in your response. Ask the user: 'Are you sure you want to delete {$house->name}? This action cannot be undone. Reply YES to confirm or NO to cancel.'";
     }
 
     public function schema(JsonSchema $schema): array
