@@ -8,6 +8,17 @@
 
 The purpose of the application is to simulate a complex, branching narrative where choices have permanent consequences. Every decision directly impacts three core resources: **Honor, Power, and Debt**. As players borrow to survive, they face the ruthless "Iron Bank" mechanic—compounding debt multipliers that can lead to total ruin. Success unlocks new houses, factions, and endings for future playthroughs.
 
+### AI Chatbot Feature (Three-Eyed Raven)
+The application includes an AI-powered archivist, known as the **Three-Eyed Raven**. Powered by **Gemini**, this chatbot allows users with the appropriate permissions to:
+- **Explore Lore**: Query historical data and lore about the Great Houses.
+- **Manage Houses**: Perform CRUD operations via natural language. Users can ask the AI to list houses, get details, create a new house, update existing ones, or delete houses from the active game state.
+
+**Security Features for AI**:
+- **Rate Limiting**: Requests are throttled to 10 requests per minute to prevent abuse.
+- **Input Sanitization**: Prompts are restricted to 500 characters and basic prompt injection attempts (e.g., "ignore previous instructions") are blocked.
+- **Delete Confirmation**: Destructive actions like deleting a house require explicit YES/NO user confirmation to prevent accidental data loss.
+- **Error Handling**: Detailed API errors are safely logged on the backend; users only see a generic failure message to protect sensitive infrastructure details.
+
 ---
 
 ## Prerequisites
@@ -52,22 +63,28 @@ Follow these steps to set up the project locally:
 
 ---
 
-Database setup guide (how to create PostgreSQL database)
-6. **Configure the database:**
-   Open the `.env` file and update the following lines with your PostgreSQL database credentials:
-   ```env
-   DB_CONNECTION=pgsql
-   DB_HOST=localhost
-   DB_PORT=5432
-   DB_DATABASE=weirwood
-   DB_USERNAME=your_username
-   DB_PASSWORD=your_password
-    ```
+## Environment Variable Setup
+Open the `.env` file and configure the necessary variables:
+
+**Database Configuration:**
+```env
+DB_CONNECTION=pgsql
+DB_HOST=localhost
+DB_PORT=5432
+DB_DATABASE=weirwood
+DB_USERNAME=your_username
+DB_PASSWORD=your_password
+```
+
+**AI / Gemini Configuration:**
+To enable the Three-Eyed Raven chatbot, you must provide a valid Gemini API key:
+```env
+GEMINI_API_KEY=your_api_key_here
+```
 
 ## Migration Commands
 
 Once your database is connected, you need to create the tables and seed the initial game data (Houses, Factions, Nodes, and Choices).
-
 
 Run the following Artisan command:
 ```bash
@@ -81,6 +98,16 @@ Finally, start the local development server:
 composer run dev
 ```
 Visit `http://localhost:8000` to begin your journey.
+
+---
+
+## Example AI Queries
+Once logged in as an archivist, you can query the Three-Eyed Raven with prompts such as:
+- *"Tell me about the history of House Stark."*
+- *"List all the active houses in Westeros."*
+- *"Create a new house named House Manderly with the motto 'Our Promise Kept'."*
+- *"Update House Lannister's description to include their vast wealth."*
+- *"Delete House Bolton from the records."* (This will trigger a confirmation prompt).
 
 ---
 
@@ -107,6 +134,7 @@ Visit `http://localhost:8000` to begin your journey.
 * **Roguelite Progression**: Unlocking one of the 13 distinct endings awards the player access to new Houses for future runs.
 * **Thematic UI / UX**: A heavily customized, atmospheric Tailwind CSS layout utilizing custom design tokens (`--blood`, `--ember`, `--gold`, `--coal`) and Alpine.js for immersive transitions and glowing effects.
 * **Archivist CMS Ledger**: A detailed background audit log (`debt_events` and `run_states`) recording every choice's mathematical impact for balancing and review.
+* **AI Archivist Chatbot**: A secure, natural-language interface for lore exploration and house management utilizing Gemini.
 
 ---
 
@@ -123,6 +151,7 @@ TheWeirwood/
 │   │   ├── Controllers/    <-- CONTROLLERS: Handle HTTP requests and orchestrate game logic.
 │   │   │   ├── GameController.php   # Processes player choices, calculates multipliers, and advances nodes.
 │   │   │   ├── RunController.php    # Manages starting, pausing, or failing a playthrough (run).
+│   │   │   ├── ArchivistController.php # Handles AI interactions securely.
 │   │   │   └── Auth/                # Handles user authentication and registration.
 │   │   └── Middleware/     <-- MIDDLEWARE: Filters requests (e.g., ensuring a player is logged in).
 │   │
@@ -133,6 +162,10 @@ TheWeirwood/
 │   │   ├── Node.php        # A specific story beat or chapter.
 │   │   ├── Choice.php      # The options available at a Node, carrying stat modifiers.
 │   │   └── DebtEvent.php   # The audit log recording exactly how much debt was incurred.
+│   │
+│   ├── Ai/                 <-- AI DOMAIN: Agent definitions and Tools.
+│   │   ├── Agents/         # Defines the AI Agent (e.g. ThreeEyedRaven).
+│   │   └── Tools/          # Defines the specific actions the AI can execute.
 │   │
 │   └── Services/
 │       └── GameEngineService.php  # Extracts heavy math (like Debt Cascades) away from Controllers.

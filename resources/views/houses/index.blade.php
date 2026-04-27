@@ -125,10 +125,54 @@
                 </p>
             </div>
 
+            {{-- Chat Messages --}}
+            <div class="p-6 overflow-y-auto h-[50vh] bg-[#110E0C] scroll-smooth" x-ref="messagesContainer">
+                {{-- Welcome Message --}}
+                <div x-show="messages.length === 0" class="text-center text-[rgba(232,220,200,0.6)] font-['Crimson_Text'] italic mt-10">
+                    Ask a question to the Three-Eyed Raven...
+                </div>
+
+                <template x-for="(msg, index) in messages" :key="index">
+                    <div :class="msg.role === 'user' ? 'flex justify-end mb-4' : 'flex justify-start mb-4'">
+                        <div :class="msg.role === 'user' ? 'bg-[rgba(139,0,0,0.3)] border border-[rgba(139,0,0,0.6)] rounded-l-lg rounded-tr-lg max-w-[80%] p-4 shadow-md' : 'bg-[#0D0B09]/80 border border-[rgba(107,90,78,0.4)] rounded-r-lg rounded-tl-lg max-w-[90%] p-4 shadow-md'">
+                            <template x-if="msg.role === 'user'">
+                                <p class="font-['Crimson_Text'] text-[#E8DCC8] text-sm whitespace-pre-wrap" x-text="msg.content"></p>
+                            </template>
+                            <template x-if="msg.role === 'ai'">
+                                <div>
+                                    <div class="font-['Crimson_Text'] text-[#E8DCC8] text-sm leading-relaxed space-y-3 [&_h1]:text-lg [&_h1]:font-['Cinzel'] [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-base [&_h2]:font-['Cinzel'] [&_h2]:font-semibold [&_h2]:mb-2 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:list-inside [&_ul]:mb-2 [&_ol]:list-decimal [&_ol]:list-inside [&_ol]:mb-2 [&_li]:mb-1 [&_strong]:font-bold [&_em]:italic [&_code]:bg-[rgba(107,90,78,0.3)] [&_code]:px-1 [&_code]:rounded [&_code]:text-sm [&_blockquote]:border-l-2 [&_blockquote]:border-[rgba(139,0,0,0.6)] [&_blockquote]:pl-3 [&_blockquote]:italic" x-html="msg.content"></div>
+                                    <template x-if="msg.confirmation_required">
+                                        <div class="mt-4 flex gap-3">
+                                            <button @click="prompt = 'YES'; ask()" class="bg-red-900/80 hover:bg-red-800 text-white font-['Cinzel'] text-xs tracking-wider px-4 py-2 rounded border border-red-700 transition-colors shadow-sm">Yes, Delete</button>
+                                            <button @click="prompt = 'NO'; ask()" class="bg-[#1A1512] hover:bg-[#2A231E] text-[#E8DCC8] font-['Cinzel'] text-xs tracking-wider px-4 py-2 rounded border border-[rgba(107,90,78,0.6)] transition-colors shadow-sm">No, Cancel</button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                {{-- Loading Indicator --}}
+                <div x-show="loading" class="flex justify-start mb-4">
+                    <div class="bg-[#0D0B09]/80 border border-[rgba(107,90,78,0.4)] rounded-r-lg rounded-tl-lg max-w-[80%] p-4 shadow-md">
+                        <p class="font-['Crimson_Text'] text-[rgba(232,220,200,0.6)] text-sm italic animate-pulse">The Archivist is thinking...</p>
+                    </div>
+                </div>
+
+                {{-- Error --}}
+                <div x-show="error" class="flex justify-center mb-4">
+                    <div class="bg-red-900/20 border border-red-800 rounded p-4 shadow-md w-full">
+                        <p x-text="error" class="text-red-400 font-['Crimson_Text'] text-sm text-center"></p>
+                    </div>
+                </div>
+            </div>
+
             {{-- Query Input --}}
-            <div class="p-6 border-b border-[rgba(107,90,78,0.3)]">
+            <div class="p-6 border-t border-[rgba(107,90,78,0.3)] bg-[#1A1512]">
                 <form @submit.prevent="ask">
                     <textarea x-model="prompt" 
+                              @keydown.enter.prevent="if(!loading) ask()"
                               rows="2"
                               placeholder="Ask about a house's history, or request to create/update/delete a house..."
                               class="w-full bg-[#0D0B09] border border-[rgba(107,90,78,0.4)] rounded p-4 text-[#E8DCC8] placeholder-[rgba(232,220,200,0.3)] font-['Crimson_Text'] focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] resize-none"></textarea>
@@ -142,19 +186,6 @@
                     </div>
                 </form>
             </div>
-
-            {{-- Response --}}
-            <div class="p-6 overflow-y-auto max-h-[40vh]" x-show="response">
-                <div class="bg-[#0D0B09]/50 border border-[rgba(107,90,78,0.3)] rounded p-4 font-['Crimson_Text'] text-[#E8DCC8] text-sm leading-relaxed space-y-3 [&_h1]:text-lg [&_h1]:font-['Cinzel'] [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-base [&_h2]:font-['Cinzel'] [&_h2]:font-semibold [&_h2]:mb-2 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:list-inside [&_ul]:mb-2 [&_ol]:list-decimal [&_ol]:list-inside [&_ol]:mb-2 [&_li]:mb-1 [&_strong]:font-bold [&_em]:italic [&_code]:bg-[rgba(107,90,78,0.3)] [&_code]:px-1 [&_code]:rounded [&_code]:text-sm [&_blockquote]:border-l-2 [&_blockquote]:border-[rgba(139,0,0,0.6)] [&_blockquote]:pl-3 [&_blockquote]:italic" x-html="response">
-                </div>
-            </div>
-
-            {{-- Error --}}
-            <div class="p-6 overflow-y-auto max-h-[40vh]" x-show="error">
-                <div class="bg-red-900/20 border border-red-800 rounded p-4">
-                    <p x-text="error" class="text-red-400 font-['Crimson_Text'] text-sm"></p>
-                </div>
-            </div>
         </div>
     </div>
 
@@ -163,16 +194,28 @@
         return {
             open: false,
             prompt: '',
-            response: '',
+            messages: [],
             error: '',
             loading: false,
+
+            scrollToBottom() {
+                this.$nextTick(() => {
+                    const container = this.$refs.messagesContainer;
+                    if (container) {
+                        container.scrollTop = container.scrollHeight;
+                    }
+                });
+            },
 
             ask() {
                 if (!this.prompt.trim() || this.loading) return;
 
+                const userPrompt = this.prompt;
+                this.messages.push({ role: 'user', content: userPrompt });
+                this.prompt = '';
                 this.loading = true;
-                this.response = '';
                 this.error = '';
+                this.scrollToBottom();
 
                 fetch('{{ route('houses.archivist') }}', {
                     method: 'POST',
@@ -180,18 +223,25 @@
                         'Content-Type': 'application/json',
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
                     },
-                    body: JSON.stringify({ prompt: this.prompt })
+                    body: JSON.stringify({ prompt: userPrompt })
                 })
                 .then(res => res.json())
                 .then(data => {
                     if (data.error) {
                         this.error = data.error;
+                        this.scrollToBottom();
                     } else {
-                        this.response = data.response;
+                        this.messages.push({ 
+                            role: 'ai', 
+                            content: data.response,
+                            confirmation_required: data.confirmation_required || false
+                        });
+                        this.scrollToBottom();
                     }
                 })
                 .catch(err => {
                     this.error = 'The Archivist is unresponsive. Please try again.';
+                    this.scrollToBottom();
                 })
                 .finally(() => {
                     this.loading = false;

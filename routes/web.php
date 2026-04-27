@@ -28,7 +28,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/houses/{id}/force-delete', [HouseController::class, 'forceDelete'])->name('houses.forceDelete');
 
     // The Three-Eyed Raven: Archivist Agent
-    Route::post('/houses/archivist', [ArchivistController::class, 'query'])->name('houses.archivist');
+    Route::post('/houses/archivist', [ArchivistController::class, 'query'])->name('houses.archivist')->middleware('throttle:10,1');
 
     // Standard Resources
     Route::resource('houses', HouseController::class);

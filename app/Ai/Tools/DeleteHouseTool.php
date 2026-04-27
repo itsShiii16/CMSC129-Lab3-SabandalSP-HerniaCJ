@@ -24,10 +24,10 @@ class DeleteHouseTool implements Tool
             return 'House not found. It may have already been destroyed.';
         }
 
-        $houseName = $house->name;
-        $house->delete();
+        session()->put('pending_delete_house_id', $house->id);
+        session()->put('pending_delete_house_name', $house->name);
 
-        return "{$houseName} has fallen and been moved to the archives. The house can be restored if needed.";
+        return "Instruct the user: 'Are you sure you want to delete {$house->name}? This action cannot be undone. Reply YES to confirm or NO to cancel.' IMPORTANT: You MUST set confirmation_required to true in your response.";
     }
 
     public function schema(JsonSchema $schema): array
