@@ -29,6 +29,7 @@ Route::middleware(['auth'])->group(function () {
 
     // The Three-Eyed Raven: Archivist Agent
     Route::post('/houses/archivist', [ArchivistController::class, 'query'])->name('houses.archivist')->middleware('throttle:10,1');
+    Route::get('/houses/archivist/{conversationId}', [ArchivistController::class, 'loadConversation'])->name('houses.archivist.load')->middleware('throttle:30,1');
 
     // Standard Resources
     Route::resource('houses', HouseController::class);

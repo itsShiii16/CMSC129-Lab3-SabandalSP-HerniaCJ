@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
 class EndingsSeeder extends Seeder
 {
@@ -113,15 +113,15 @@ class EndingsSeeder extends Seeder
 
         foreach ($endings as [$nodeId, $verdict, $type, $text, $reqHouse, $unlocksHouse]) {
             DB::table('endings')->updateOrInsert(['node_id' => $nodeId], [
-                'node_id'           => $nodeId,
-                'verdict_label'     => $verdict,
-                'ending_type'       => $type,
-                'ending_text'       => $text,
+                'node_id' => $nodeId,
+                'verdict_label' => $verdict,
+                'ending_type' => $type,
+                'ending_text' => $text,
                 'required_house_id' => $reqHouse,
-                'unlocks_house_id'  => $unlocksHouse,
-                'created_at'        => $now,
-                'updated_at'        => $now,
-                'deleted_at'        => null,
+                'unlocks_house_id' => $unlocksHouse,
+                'created_at' => $now,
+                'updated_at' => $now,
+                'deleted_at' => null,
             ]);
         }
     }

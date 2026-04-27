@@ -9,7 +9,8 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-    public function up(): void {
+    public function up(): void
+    {
         Schema::create('nodes', function (Blueprint $table) {
             $table->id();
             $table->string('node_code', 40)->unique(); // e.g., 'node_001'
@@ -24,7 +25,6 @@ return new class extends Migration
             $table->softDeletes();
         });
     }
-
 
     /**
      * Reverse the migrations.

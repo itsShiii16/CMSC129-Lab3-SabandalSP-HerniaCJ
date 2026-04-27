@@ -31,6 +31,24 @@ class ThreeEyedRaven implements Agent, Conversational, HasStructuredOutput, HasT
     use Promptable;
 
     /**
+     * @var Message[]
+     */
+    private array $conversationMessages = [];
+
+    /**
+     * Create a new agent instance with optional conversation history.
+     *
+     * @param  Message[]  $messages
+     */
+    public static function withMessages(array $messages = []): self
+    {
+        $agent = new self;
+        $agent->conversationMessages = $messages;
+
+        return $agent;
+    }
+
+    /**
      * Get the instructions that the agent should follow.
      */
     public function instructions(): Stringable|string
@@ -103,7 +121,7 @@ INSTRUCTIONS;
      */
     public function messages(): iterable
     {
-        return [];
+        return $this->conversationMessages;
     }
 
     /**

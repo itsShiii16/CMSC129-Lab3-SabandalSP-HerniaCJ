@@ -10,6 +10,8 @@ use Stringable;
 
 class CreateHouseTool implements Tool
 {
+    public static ?int $lastCreatedHouseId = null;
+
     public function description(): Stringable|string
     {
         return 'Create a new house in the game. Required fields: name, motto, description, starting_honor (0-100), starting_power (0-100), starting_debt (0-100).';
@@ -17,16 +19,48 @@ class CreateHouseTool implements Tool
 
     public function handle(AiRequest $request): Stringable|string
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:houses,name',
-            'motto' => 'nullable|string|max:80',
-            'description' => 'nullable|string',
-            'starting_honor' => 'required|integer|min:0|max:100',
-            'starting_power' => 'required|integer|min:0|max:100',
-            'starting_debt' => 'required|integer|min:0|max:100',
+        $args = $request->all();
+        $name = $args['name'] ?? '';
+        $motto = $args['motto'] ?? '';
+        $description = $args['description'] ?? '';
+        $startingHonor = (int) ($args['starting_honor'] ?? 0);
+        $startingPower = (int) ($args['starting_power'] ?? 0);
+        $startingDebt = (int) ($args['starting_debt'] ?? 0);
+
+        if (empty($name)) {
+            return 'Error: House name is required.';
+        }
+
+        if (strlen($name) > 255) {
+            return 'Error: House name must be 255 characters or less.';
+        }
+
+        if (House::where('name', $name)->exists()) {
+            return "Error: A house named '{$name}' already exists.";
+        }
+
+        if ($startingHonor < 0 || $startingHonor > 100) {
+            return 'Error: Starting honor must be between 0 and 100.';
+        }
+
+        if ($startingPower < 0 || $startingPower > 100) {
+            return 'Error: Starting power must be between 0 and 100.';
+        }
+
+        if ($startingDebt < 0 || $startingDebt > 100) {
+            return 'Error: Starting debt must be between 0 and 100.';
+        }
+
+        $house = House::create([
+            'name' => $name,
+            'motto' => $motto ?: null,
+            'description' => $description ?: null,
+            'starting_honor' => $startingHonor,
+            'starting_power' => $startingPower,
+            'starting_debt' => $startingDebt,
         ]);
 
-        $house = House::create($validated);
+        self::$lastCreatedHouseId = $house->id;
 
         $output = "✓ House successfully created and recorded in the archives.\n\n";
         $output .= "=== {$house->name} ===\n";

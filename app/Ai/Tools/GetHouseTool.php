@@ -17,7 +17,8 @@ class GetHouseTool implements Tool
 
     public function handle(AiRequest $request): Stringable|string
     {
-        $id = $request->integer('id');
+        $args = $request->all();
+        $id = (int) ($args['id'] ?? 0);
         $house = House::withTrashed()->find($id);
 
         if (! $house) {

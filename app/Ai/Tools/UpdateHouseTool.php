@@ -17,23 +17,64 @@ class UpdateHouseTool implements Tool
 
     public function handle(AiRequest $request): Stringable|string
     {
-        $id = $request->integer('id');
+        $args = $request->all();
+        $id = (int) ($args['id'] ?? 0);
         $house = House::find($id);
 
         if (! $house) {
             return 'House not found. It may have been destroyed.';
         }
 
-        $validated = $request->validate([
-            'name' => 'sometimes|string|max:255|unique:houses,name,'.$id,
-            'motto' => 'sometimes|string|max:80',
-            'description' => 'sometimes|string',
-            'starting_honor' => 'sometimes|integer|min:0|max:100',
-            'starting_power' => 'sometimes|integer|min:0|max:100',
-            'starting_debt' => 'sometimes|integer|min:0|max:100',
-        ]);
+        $updateData = [];
 
-        $house->update($validated);
+        if (isset($args['name'])) {
+            $name = $args['name'];
+            if (strlen($name) > 255) {
+                return 'Error: House name must be 255 characters or less.';
+            }
+            if (House::where('name', $name)->where('id', '!=', $id)->exists()) {
+                return "Error: A house named '{$name}' already exists.";
+            }
+            $updateData['name'] = $name;
+        }
+
+        if (isset($args['motto'])) {
+            $updateData['motto'] = $args['motto'] ?: null;
+        }
+
+        if (isset($args['description'])) {
+            $updateData['description'] = $args['description'] ?: null;
+        }
+
+        if (isset($args['starting_honor'])) {
+            $val = (int) $args['starting_honor'];
+            if ($val < 0 || $val > 100) {
+                return 'Error: Starting honor must be between 0 and 100.';
+            }
+            $updateData['starting_honor'] = $val;
+        }
+
+        if (isset($args['starting_power'])) {
+            $val = (int) $args['starting_power'];
+            if ($val < 0 || $val > 100) {
+                return 'Error: Starting power must be between 0 and 100.';
+            }
+            $updateData['starting_power'] = $val;
+        }
+
+        if (isset($args['starting_debt'])) {
+            $val = (int) $args['starting_debt'];
+            if ($val < 0 || $val > 100) {
+                return 'Error: Starting debt must be between 0 and 100.';
+            }
+            $updateData['starting_debt'] = $val;
+        }
+
+        if (empty($updateData)) {
+            return 'No fields to update.';
+        }
+
+        $house->update($updateData);
         $house->refresh();
 
         $output = "✓ House records updated.\n\n";

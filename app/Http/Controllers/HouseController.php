@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\House;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Auth;
 
 class HouseController extends Controller
 {
@@ -21,8 +21,8 @@ class HouseController extends Controller
         $query = House::query();
 
         if ($request->filled('search')) {
-            $query->where('name', 'ilike', '%' . $request->search . '%')
-                  ->orWhere('motto', 'ilike', '%' . $request->search . '%');
+            $query->where('name', 'ilike', '%'.$request->search.'%')
+                ->orWhere('motto', 'ilike', '%'.$request->search.'%');
         }
 
         // withQueryString() ensures pagination doesn't break when searching
@@ -55,9 +55,9 @@ class HouseController extends Controller
         // Handle the File Upload (Fulfills Rubric 2b)
         if ($request->hasFile('sigil_image')) {
             $validated['sigil_image_path'] = $request->file('sigil_image')->store('houses', 'public');
-            
+
             // FIX: Remove the file object from the array so Laravel doesn't try to save it as text
-            unset($validated['sigil_image']); 
+            unset($validated['sigil_image']);
         }
 
         $house = House::create($validated);
@@ -110,7 +110,7 @@ class HouseController extends Controller
             if ($house->sigil_image_path && Storage::disk('public')->exists($house->sigil_image_path)) {
                 Storage::disk('public')->delete($house->sigil_image_path);
             }
-            
+
             $validated['sigil_image_path'] = $request->file('sigil_image')->store('houses', 'public');
             unset($validated['sigil_image']);
         }
@@ -125,7 +125,7 @@ class HouseController extends Controller
         Gate::authorize('delete-houses');
 
         // This performs a "Soft Delete", moving it to the archive instead of destroying the data completely
-        $house->delete(); 
+        $house->delete();
 
         return redirect()->route('houses.index')->with('success', 'House moved to the archives.');
     }

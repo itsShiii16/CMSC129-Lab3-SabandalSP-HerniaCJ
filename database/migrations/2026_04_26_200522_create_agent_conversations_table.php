@@ -27,11 +27,11 @@ return new class extends AiMigration
             $table->string('agent');
             $table->string('role', 25);
             $table->text('content');
-            $table->text('attachments');
-            $table->text('tool_calls');
-            $table->text('tool_results');
-            $table->text('usage');
-            $table->text('meta');
+            $table->text('attachments')->nullable();
+            $table->text('tool_calls')->nullable();
+            $table->text('tool_results')->nullable();
+            $table->text('usage')->nullable();
+            $table->text('meta')->nullable();
             $table->timestamps();
 
             $table->index(['conversation_id', 'user_id', 'updated_at'], 'conversation_index');

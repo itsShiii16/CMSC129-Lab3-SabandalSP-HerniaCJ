@@ -10,6 +10,8 @@ use Stringable;
 
 class DeleteHouseTool implements Tool
 {
+    public static ?int $lastDeletedHouseId = null;
+
     public function description(): Stringable|string
     {
         return 'Soft delete a house, marking it as "fallen". The house will be moved to archives but can be restored.';
@@ -17,7 +19,8 @@ class DeleteHouseTool implements Tool
 
     public function handle(AiRequest $request): Stringable|string
     {
-        $id = $request->integer('id');
+        $args = $request->all();
+        $id = (int) ($args['id'] ?? 0);
         $house = House::find($id);
 
         if (! $house) {

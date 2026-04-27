@@ -3,14 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Ai\Agents\ThreeEyedRaven;
+use App\Ai\Tools\CreateHouseTool;
+use App\Models\AgentConversation;
+use App\Models\AgentConversationMessage;
 use App\Models\House;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Laravel\Ai\Messages\UserMessage;
 
 class ArchivistController extends Controller
 {
+    private const MAX_CONTEXT_MESSAGES = 10;
+
     /**
      * Query the Three-Eyed Raven (Archivist agent)
      */
@@ -18,11 +24,12 @@ class ArchivistController extends Controller
     {
         $request->validate([
             'prompt' => 'required|string|min:1|max:500',
+            'conversation_id' => 'nullable|string|uuid',
         ]);
 
         $prompt = trim($request->string('prompt'));
 
-        if (empty($prompt)) {
+        if ($prompt === '') {
             return response()->json([
                 'error' => 'Prompt cannot be empty.',
             ], 422);
@@ -70,6 +77,39 @@ class ArchivistController extends Controller
             }
         }
 
+        // Load or create conversation
+        $conversationId = $request->string('conversation_id');
+        $conversation = null;
+        $user = $request->user();
+
+        if ($conversationId !== '') {
+            $conversation = AgentConversation::where('id', $conversationId)
+                ->where(function ($query) use ($user) {
+                    if ($user) {
+                        $query->where('user_id', $user->id);
+                    } else {
+                        $query->whereNull('user_id');
+                    }
+                })
+                ->first();
+        }
+
+        if (! $conversation) {
+            $conversation = AgentConversation::create([
+                'user_id' => $user?->id,
+                'title' => substr($prompt, 0, 50),
+            ]);
+        }
+
+        // Get conversation history for context
+        $historyMessages = $conversation->messages()
+            ->latest()
+            ->limit(self::MAX_CONTEXT_MESSAGES)
+            ->get()
+            ->reverse()
+            ->map(fn ($msg) => new UserMessage($msg->content))
+            ->all();
+
         // Check for pending deletion confirmation
         if ($request->session()->has('pending_delete_house_id')) {
             $houseId = $request->session()->get('pending_delete_house_id');
@@ -84,28 +124,99 @@ class ArchivistController extends Controller
                 }
                 $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
 
+                // Save user confirmation message
+                AgentConversationMessage::create([
+                    'conversation_id' => $conversation->id,
+                    'user_id' => $user?->id,
+                    'role' => 'user',
+                    'content' => $prompt,
+                    'agent' => 'three_eyed_raven',
+                ]);
+
+                // Save AI response
+                $responseText = "<p><strong>{$houseName}</strong> has fallen and been moved to the archives. The house can be restored if needed.</p>";
+                AgentConversationMessage::create([
+                    'conversation_id' => $conversation->id,
+                    'user_id' => $user?->id,
+                    'role' => 'assistant',
+                    'content' => strip_tags($responseText),
+                    'agent' => 'three_eyed_raven',
+                ]);
+
                 return response()->json([
-                    'response' => "<p><strong>{$houseName}</strong> has fallen and been moved to the archives. The house can be restored if needed.</p>",
+                    'response' => $responseText,
                     'confirmation_required' => false,
+                    'house_changed' => true,
+                    'conversation_id' => $conversation->id,
                 ]);
             } elseif ($upperPrompt === 'NO') {
                 $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
 
-                return response()->json([
-                    'response' => "<p>Deletion of <strong>{$houseName}</strong> has been cancelled.</p>",
-                    'confirmation_required' => false,
+                // Save user cancellation message
+                AgentConversationMessage::create([
+                    'conversation_id' => $conversation->id,
+                    'user_id' => $user?->id,
+                    'role' => 'user',
+                    'content' => $prompt,
+                    'agent' => 'three_eyed_raven',
                 ]);
-            } else {
-                // If they typed something else, cancel the pending delete and process the prompt normally
-                $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
+
+                // Save AI response
+                $responseText = "<p>Deletion of <strong>{$houseName}</strong> has been cancelled.</p>";
+                AgentConversationMessage::create([
+                    'conversation_id' => $conversation->id,
+                    'user_id' => $user?->id,
+                    'role' => 'assistant',
+                    'content' => strip_tags($responseText),
+                    'agent' => 'three_eyed_raven',
+                ]);
+
+                return response()->json([
+                    'response' => $responseText,
+                    'confirmation_required' => false,
+                    'conversation_id' => $conversation->id,
+                ]);
             }
+
+            // If they typed something else, cancel the pending delete and process normally
+            $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
         }
 
         try {
-            $response = ThreeEyedRaven::make()->prompt($prompt);
+            // Create agent with conversation history
+            $agent = ThreeEyedRaven::withMessages($historyMessages);
+            $response = $agent->prompt($prompt);
 
             $text = $response->structured['response'];
             $confirmationRequired = $response->structured['confirmation_required'] ?? false;
+
+            $houseId = CreateHouseTool::$lastCreatedHouseId;
+            $houseChanged = $houseId > 0;
+
+            if ($houseId && $user) {
+                if (! $user->houses()->where('houses.id', $houseId)->exists()) {
+                    $user->houses()->attach($houseId, ['unlocked_at' => now()]);
+                }
+                CreateHouseTool::$lastCreatedHouseId = null;
+            }
+
+            // Save user message
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'user',
+                'content' => $prompt,
+                'agent' => 'three_eyed_raven',
+            ]);
+
+            // Save AI response
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'assistant',
+                'content' => $text,
+                'agent' => 'three_eyed_raven',
+            ]);
 
             $html = Str::markdown($text, [
                 'html_input' => 'strip',
@@ -115,6 +226,8 @@ class ArchivistController extends Controller
             return response()->json([
                 'response' => $html,
                 'confirmation_required' => $confirmationRequired,
+                'house_changed' => $houseChanged,
+                'conversation_id' => $conversation->id,
             ]);
         } catch (\Exception $e) {
             Log::error('Archivist AI Error: '.$e->getMessage(), [
@@ -126,5 +239,40 @@ class ArchivistController extends Controller
                 'error' => 'Something went wrong while consulting the Three-Eyed Raven. Please try again.',
             ], 500);
         }
+    }
+
+    /**
+     * Load conversation history for a specific conversation ID.
+     */
+    public function loadConversation(Request $request, string $conversationId): JsonResponse
+    {
+        $user = $request->user();
+
+        $conversation = AgentConversation::where('id', $conversationId)
+            ->where(function ($query) use ($user) {
+                if ($user) {
+                    $query->where('user_id', $user->id);
+                } else {
+                    $query->whereNull('user_id');
+                }
+            })
+            ->first();
+
+        if (! $conversation) {
+            return response()->json([
+                'error' => 'Conversation not found.',
+            ], 404);
+        }
+
+        $messages = $conversation->messages()->get()->map(fn ($msg) => [
+            'role' => $msg->role,
+            'content' => $msg->content,
+        ]);
+
+        return response()->json([
+            'conversation_id' => $conversation->id,
+            'title' => $conversation->title,
+            'messages' => $messages,
+        ]);
     }
 }

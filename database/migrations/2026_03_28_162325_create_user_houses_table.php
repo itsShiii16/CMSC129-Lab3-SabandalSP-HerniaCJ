@@ -9,17 +9,17 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-    public function up(): void {
+    public function up(): void
+    {
         Schema::create('house_user', function (Blueprint $table) {
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('house_id')->constrained('houses')->cascadeOnDelete();
             $table->timestamp('unlocked_at')->useCurrent();
-            
+
             // Composite Primary Key
             $table->id();
         });
     }
-
 
     /**
      * Reverse the migrations.
