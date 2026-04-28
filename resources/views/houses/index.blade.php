@@ -81,16 +81,16 @@
             </div>
         @endif
 
-    </div>
-
-{{-- 🏛️ Archivist Side Chat & Toggle --}}
-    <div x-data="archivist()" 
-         @refresh-houses.window="location.reload()"
-         @open-archivist-modal.window="open = true; minimized = false; scrollToBottom()"
-         @close-archivist-modal.window="open = false"
-         class="fixed bottom-6 right-6 z-[60] flex flex-col items-end gap-4">
-          
-        {{-- Chat Widget Content --}}
+</div>
+             
+        {{-- Chat Widget Container --}}
+        <div x-data="archivist()" 
+             @refresh-houses.window="location.reload()"
+             @open-archivist-modal.window="open = true; minimized = false; scrollToBottom()"
+             @close-archivist-modal.window="open = false"
+             class="fixed bottom-6 right-6 z-[60] flex flex-col items-end gap-4">
+           
+            {{-- Chat Widget Content --}}
         <div x-show="open"
              x-transition:enter="transition ease-out duration-500"
              x-transition:enter-start="opacity-0 translate-y-8 scale-95"
@@ -365,7 +365,7 @@
                         </button>
                         <textarea x-model="prompt" 
                                   @keydown.enter.prevent="if(!loading && prompt.trim()) ask()"
-                                  @keydown.shift.enter.prevent="$el.value += '\n'"
+                                  @keydown.shift.enter=""
                                   @focus-textarea.window="$el.focus()"
                                   rows="2"
                                   placeholder="Speak to the Raven..."
@@ -412,6 +412,7 @@
             },
 
             init() {
+                this.loadFromStorage();
                 this.$watch('prompt', value => {
                     const lower = value.toLowerCase();
                     const createPatterns = [
@@ -420,6 +421,26 @@
                     ];
                     this.shouldOpenCreate = createPatterns.some(p => lower.includes(p));
                 });
+            },
+
+            loadFromStorage() {
+                const stored = localStorage.getItem('archivist_chat');
+                if (stored) {
+                    try {
+                        const data = JSON.parse(stored);
+                        this.messages = data.messages || [];
+                        this.conversationId = data.conversationId || null;
+                    } catch (e) {
+                        console.error('Failed to load chat from storage:', e);
+                    }
+                }
+            },
+
+            saveToStorage() {
+                localStorage.setItem('archivist_chat', JSON.stringify({
+                    messages: this.messages,
+                    conversationId: this.conversationId
+                }));
             },
 
             scrollToBottom() {
@@ -488,9 +509,11 @@
                         
                         if (data.house_changed) {
                             console.log('House changed, reloading...', data);
+                            this.clearChat();
                             location.reload();
                         } else {
                             console.log('No house change detected', data);
+                            this.saveToStorage();
                         }
                         this.scrollToBottom();
                     }
@@ -510,8 +533,9 @@
                 this.conversationId = null;
                 this.showCreateForm = false;
                 this.error = '';
+                localStorage.removeItem('archivist_chat');
             }
         }
     }
     </script>
-</x-layouts.app>
+    </x-layouts.app>

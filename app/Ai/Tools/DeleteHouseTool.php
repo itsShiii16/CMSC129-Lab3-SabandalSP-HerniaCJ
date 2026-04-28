@@ -10,8 +10,6 @@ use Stringable;
 
 class DeleteHouseTool implements Tool
 {
-    public static ?int $lastDeletedHouseId = null;
-
     public function description(): Stringable|string
     {
         return 'Soft delete a house, marking it as "fallen". The house will be moved to archives but can be restored.';

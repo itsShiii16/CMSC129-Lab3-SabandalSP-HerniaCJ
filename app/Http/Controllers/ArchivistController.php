@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Ai\Agents\ThreeEyedRaven;
-use App\Ai\Tools\CreateHouseTool;
 use App\Models\AgentConversation;
 use App\Models\AgentConversationMessage;
 use App\Models\House;
+use App\Services\ArchivistService;
+use App\Services\HouseToolTracker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -16,6 +16,10 @@ use Laravel\Ai\Messages\UserMessage;
 class ArchivistController extends Controller
 {
     private const MAX_CONTEXT_MESSAGES = 10;
+
+    public function __construct(
+        private ArchivistService $archivistService,
+    ) {}
 
     /**
      * Query the Three-Eyed Raven (Archivist agent)
@@ -35,7 +39,6 @@ class ArchivistController extends Controller
             ], 422);
         }
 
-        // Basic prompt injection sanitization
         $lowerPrompt = strtolower($prompt);
         $blockedPatterns = [
             'ignore previous instructions',
@@ -77,7 +80,6 @@ class ArchivistController extends Controller
             }
         }
 
-        // Load or create conversation
         $conversationId = $request->string('conversation_id');
         $conversation = null;
         $user = $request->user();
@@ -101,7 +103,6 @@ class ArchivistController extends Controller
             ]);
         }
 
-        // Get conversation history for context
         $historyMessages = $conversation->messages()
             ->latest()
             ->limit(self::MAX_CONTEXT_MESSAGES)
@@ -110,97 +111,79 @@ class ArchivistController extends Controller
             ->map(fn ($msg) => new UserMessage($msg->content))
             ->all();
 
-        // Check for pending deletion confirmation
         if ($request->session()->has('pending_delete_house_id')) {
-            $houseId = $request->session()->get('pending_delete_house_id');
-            $houseName = $request->session()->get('pending_delete_house_name');
-
-            $upperPrompt = strtoupper($prompt);
-
-            if ($upperPrompt === 'YES') {
-                $house = House::find($houseId);
-                if ($house) {
-                    $house->delete();
-                }
-                $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
-
-                // Save user confirmation message
-                AgentConversationMessage::create([
-                    'conversation_id' => $conversation->id,
-                    'user_id' => $user?->id,
-                    'role' => 'user',
-                    'content' => $prompt,
-                    'agent' => 'three_eyed_raven',
-                ]);
-
-                // Save AI response
-                $responseText = "<p><strong>{$houseName}</strong> has fallen and been moved to the archives. The house can be restored if needed.</p>";
-                AgentConversationMessage::create([
-                    'conversation_id' => $conversation->id,
-                    'user_id' => $user?->id,
-                    'role' => 'assistant',
-                    'content' => strip_tags($responseText),
-                    'agent' => 'three_eyed_raven',
-                ]);
-
-                return response()->json([
-                    'response' => $responseText,
-                    'confirmation_required' => false,
-                    'house_changed' => true,
-                    'conversation_id' => $conversation->id,
-                ]);
-            } elseif ($upperPrompt === 'NO') {
-                $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
-
-                // Save user cancellation message
-                AgentConversationMessage::create([
-                    'conversation_id' => $conversation->id,
-                    'user_id' => $user?->id,
-                    'role' => 'user',
-                    'content' => $prompt,
-                    'agent' => 'three_eyed_raven',
-                ]);
-
-                // Save AI response
-                $responseText = "<p>Deletion of <strong>{$houseName}</strong> has been cancelled.</p>";
-                AgentConversationMessage::create([
-                    'conversation_id' => $conversation->id,
-                    'user_id' => $user?->id,
-                    'role' => 'assistant',
-                    'content' => strip_tags($responseText),
-                    'agent' => 'three_eyed_raven',
-                ]);
-
-                return response()->json([
-                    'response' => $responseText,
-                    'confirmation_required' => false,
-                    'conversation_id' => $conversation->id,
-                ]);
-            }
-
-            // If they typed something else, cancel the pending delete and process normally
-            $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
+            return $this->handleDeleteConfirmation($request, $conversation, $prompt);
         }
 
-        try {
-            // Create agent with conversation history
-            $agent = ThreeEyedRaven::withMessages($historyMessages);
-            $response = $agent->prompt($prompt);
+        if ($request->session()->has('pending_update_house_id')) {
+            return $this->handleUpdateConfirmation($request, $conversation, $prompt);
+        }
 
-            $text = $response->structured['response'];
-            $confirmationRequired = $response->structured['confirmation_required'] ?? false;
+        $result = $this->archivistService->query($prompt, $historyMessages);
 
-            $houseId = CreateHouseTool::$lastCreatedHouseId;
-            $houseChanged = $houseId > 0;
-
-            if ($houseId && $user) {
-                if (! $user->houses()->where('houses.id', $houseId)->exists()) {
-                    $user->houses()->attach($houseId, ['unlocked_at' => now()]);
-                }
-                CreateHouseTool::$lastCreatedHouseId = null;
+        if (! $result['success']) {
+            if ($result['is_circuit_open'] ?? false) {
+                return response()->json([
+                    'error' => $result['error'],
+                    'is_circuit_open' => true,
+                ], 503);
             }
 
-            // Save user message
+            return response()->json([
+                'error' => $result['error'],
+            ], 500);
+        }
+
+        $text = $result['response'];
+        $confirmationRequired = $result['confirmation_required'] ?? false;
+        $houseChanged = $result['house_changed'] ?? false;
+
+        $this->trackHouseChanges($user, $text);
+
+        AgentConversationMessage::create([
+            'conversation_id' => $conversation->id,
+            'user_id' => $user?->id,
+            'role' => 'user',
+            'content' => $prompt,
+            'agent' => 'three_eyed_raven',
+        ]);
+
+        AgentConversationMessage::create([
+            'conversation_id' => $conversation->id,
+            'user_id' => $user?->id,
+            'role' => 'assistant',
+            'content' => $text,
+            'agent' => 'three_eyed_raven',
+        ]);
+
+        $html = Str::markdown($text, [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+        ]);
+
+        return response()->json([
+            'response' => $html,
+            'confirmation_required' => $confirmationRequired,
+            'house_changed' => $houseChanged,
+            'conversation_id' => $conversation->id,
+        ]);
+    }
+
+    private function handleDeleteConfirmation(Request $request, AgentConversation $conversation, string $prompt): JsonResponse
+    {
+        $houseId = $request->session()->get('pending_delete_house_id');
+        $houseName = $request->session()->get('pending_delete_house_name');
+        $user = $request->user();
+
+        $upperPrompt = strtoupper($prompt);
+
+        if ($upperPrompt === 'YES') {
+            $house = House::find($houseId);
+            if ($house) {
+                $house->delete();
+            }
+            $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
+
             AgentConversationMessage::create([
                 'conversation_id' => $conversation->id,
                 'user_id' => $user?->id,
@@ -209,36 +192,156 @@ class ArchivistController extends Controller
                 'agent' => 'three_eyed_raven',
             ]);
 
-            // Save AI response
+            $responseText = "<p><strong>{$houseName}</strong> has fallen and been moved to the archives. The house can be restored if needed.</p>";
             AgentConversationMessage::create([
                 'conversation_id' => $conversation->id,
                 'user_id' => $user?->id,
                 'role' => 'assistant',
-                'content' => $text,
+                'content' => strip_tags($responseText),
                 'agent' => 'three_eyed_raven',
             ]);
 
-            $html = Str::markdown($text, [
-                'html_input' => 'strip',
-                'allow_unsafe_links' => false,
-            ]);
-
             return response()->json([
-                'response' => $html,
-                'confirmation_required' => $confirmationRequired,
-                'house_changed' => $houseChanged,
+                'response' => $responseText,
+                'confirmation_required' => false,
+                'house_changed' => true,
                 'conversation_id' => $conversation->id,
             ]);
-        } catch (\Exception $e) {
-            Log::error('Archivist AI Error: '.$e->getMessage(), [
-                'prompt' => $prompt,
-                'trace' => $e->getTraceAsString(),
+        }
+
+        if ($upperPrompt === 'NO') {
+            $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
+
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'user',
+                'content' => $prompt,
+                'agent' => 'three_eyed_raven',
+            ]);
+
+            $responseText = "<p>Deletion of <strong>{$houseName}</strong> has been cancelled.</p>";
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'assistant',
+                'content' => strip_tags($responseText),
+                'agent' => 'three_eyed_raven',
             ]);
 
             return response()->json([
-                'error' => 'Something went wrong while consulting the Three-Eyed Raven. Please try again.',
-            ], 500);
+                'response' => $responseText,
+                'confirmation_required' => false,
+                'conversation_id' => $conversation->id,
+            ]);
         }
+
+        $request->session()->forget(['pending_delete_house_id', 'pending_delete_house_name']);
+
+        return response()->json([
+            'response' => 'The pending deletion was cancelled. How else may I assist you?',
+            'confirmation_required' => false,
+            'conversation_id' => $conversation->id,
+        ]);
+    }
+
+    private function handleUpdateConfirmation(Request $request, AgentConversation $conversation, string $prompt): JsonResponse
+    {
+        $houseId = $request->session()->get('pending_update_house_id');
+        $houseName = $request->session()->get('pending_update_house_name');
+        $updateData = $request->session()->get('pending_update_data', []);
+        $user = $request->user();
+
+        $upperPrompt = strtoupper($prompt);
+
+        if ($upperPrompt === 'YES') {
+            $house = House::find($houseId);
+            if ($house && ! empty($updateData)) {
+                $house->update($updateData);
+                $house->refresh();
+                HouseToolTracker::setLastUpdated($house->id);
+            }
+            $request->session()->forget(['pending_update_house_id', 'pending_update_house_name', 'pending_update_data']);
+
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'user',
+                'content' => $prompt,
+                'agent' => 'three_eyed_raven',
+            ]);
+
+            $responseText = "<p><strong>{$houseName}</strong> has been updated with: ".implode(', ', array_map(fn ($k, $v) => "{$k}={$v}", array_keys($updateData), $updateData)).'</p>';
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'assistant',
+                'content' => strip_tags($responseText),
+                'agent' => 'three_eyed_raven',
+            ]);
+
+            return response()->json([
+                'response' => $responseText,
+                'confirmation_required' => false,
+                'house_changed' => true,
+                'conversation_id' => $conversation->id,
+            ]);
+        }
+
+        if ($upperPrompt === 'NO') {
+            $request->session()->forget(['pending_update_house_id', 'pending_update_house_name', 'pending_update_data']);
+
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'user',
+                'content' => $prompt,
+                'agent' => 'three_eyed_raven',
+            ]);
+
+            $responseText = "<p>Update of <strong>{$houseName}</strong> has been cancelled.</p>";
+            AgentConversationMessage::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $user?->id,
+                'role' => 'assistant',
+                'content' => strip_tags($responseText),
+                'agent' => 'three_eyed_raven',
+            ]);
+
+            return response()->json([
+                'response' => $responseText,
+                'confirmation_required' => false,
+                'conversation_id' => $conversation->id,
+            ]);
+        }
+
+        $request->session()->forget(['pending_update_house_id', 'pending_update_house_name', 'pending_update_data']);
+
+        return response()->json([
+            'response' => 'The pending update was cancelled. How else may I assist you?',
+            'confirmation_required' => false,
+            'conversation_id' => $conversation->id,
+        ]);
+    }
+
+    private function trackHouseChanges($user, string $responseText): void
+    {
+        if (! $user) {
+            return;
+        }
+
+        $createdId = HouseToolTracker::getLastCreated();
+        $updatedId = HouseToolTracker::getLastUpdated();
+
+        if ($createdId && ! $user->houses()->where('houses.id', $createdId)->exists()) {
+            $user->houses()->attach($createdId, ['unlocked_at' => now()]);
+        }
+
+        if ($updatedId && ! $user->houses()->where('houses.id', $updatedId)->exists()) {
+            $user->houses()->attach($updatedId, ['unlocked_at' => now()]);
+        }
+
+        HouseToolTracker::clear();
     }
 
     /**

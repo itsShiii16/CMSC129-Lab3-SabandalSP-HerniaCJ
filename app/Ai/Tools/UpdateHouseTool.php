@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Models\House;
+use App\Services\HouseToolTracker;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request as AiRequest;
@@ -12,7 +13,7 @@ class UpdateHouseTool implements Tool
 {
     public function description(): Stringable|string
     {
-        return 'Update an existing house. Provide the house ID and the fields to update.';
+        return 'Update an existing house. Provide the house ID and the fields to update. For significant changes (name, stats), you MUST ask for confirmation first by setting confirmation_required to true.';
     }
 
     public function handle(AiRequest $request): Stringable|string
@@ -26,6 +27,7 @@ class UpdateHouseTool implements Tool
         }
 
         $updateData = [];
+        $significantChanges = [];
 
         if (isset($args['name'])) {
             $name = $args['name'];
@@ -36,6 +38,7 @@ class UpdateHouseTool implements Tool
                 return "Error: A house named '{$name}' already exists.";
             }
             $updateData['name'] = $name;
+            $significantChanges[] = "name to '{$name}'";
         }
 
         if (isset($args['motto'])) {
@@ -52,6 +55,7 @@ class UpdateHouseTool implements Tool
                 return 'Error: Starting honor must be between 0 and 100.';
             }
             $updateData['starting_honor'] = $val;
+            $significantChanges[] = "honor to {$val}";
         }
 
         if (isset($args['starting_power'])) {
@@ -60,6 +64,7 @@ class UpdateHouseTool implements Tool
                 return 'Error: Starting power must be between 0 and 100.';
             }
             $updateData['starting_power'] = $val;
+            $significantChanges[] = "power to {$val}";
         }
 
         if (isset($args['starting_debt'])) {
@@ -68,14 +73,29 @@ class UpdateHouseTool implements Tool
                 return 'Error: Starting debt must be between 0 and 100.';
             }
             $updateData['starting_debt'] = $val;
+            $significantChanges[] = "debt to {$val}";
         }
 
         if (empty($updateData)) {
             return 'No fields to update.';
         }
 
+        $hasSignificantChanges = ! empty($significantChanges);
+
+        if ($hasSignificantChanges) {
+            session()->put('pending_update_house_id', $house->id);
+            session()->put('pending_update_house_name', $house->name);
+            session()->put('pending_update_data', $updateData);
+
+            $changesText = implode(', ', $significantChanges);
+
+            return "You MUST set confirmation_required to TRUE in your response. Ask the user: 'Are you sure you want to update {$house->name}? The following changes will be made: {$changesText}. Reply YES to confirm or NO to cancel.'";
+        }
+
         $house->update($updateData);
         $house->refresh();
+
+        HouseToolTracker::setLastUpdated($house->id);
 
         $output = "✓ House records updated.\n\n";
         $output .= "=== {$house->name} ===\n";

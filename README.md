@@ -1,6 +1,7 @@
 # The Weirwood Decision Simulator
 
 ![Weirwood Banner](docs/screenshots/banner.png)
+*(Banner image: add your own atmospheric screenshot here)*
 
 ## Application Description and Purpose
 
@@ -9,9 +10,15 @@
 The purpose of the application is to simulate a complex, branching narrative where choices have permanent consequences. Every decision directly impacts three core resources: **Honor, Power, and Debt**. As players borrow to survive, they face the ruthless "Iron Bank" mechanic—compounding debt multipliers that can lead to total ruin. Success unlocks new houses, factions, and endings for future playthroughs.
 
 ### AI Chatbot Feature (Three-Eyed Raven)
-The application includes an AI-powered archivist, known as the **Three-Eyed Raven**. Powered by **Gemini**, this chatbot allows users with the appropriate permissions to:
+The application includes an AI-powered archivist, known as the **Three-Eyed Raven**. Powered by **Google Gemini (gemini-3.0-flash)**, this chatbot allows users with the appropriate permissions to:
 - **Explore Lore**: Query historical data and lore about the Great Houses.
 - **Manage Houses**: Perform CRUD operations via natural language. Users can ask the AI to list houses, get details, create a new house, update existing ones, or delete houses from the active game state.
+- **Context-Aware Conversations**: The AI remembers the last 10 messages in a conversation, enabling follow-up questions and contextual responses.
+
+#### Capabilities
+- **Inquiry (Chatbot)**: Answer questions about houses, filter by stats, count records, search by name/motto
+- **CRUD (Assistant)**: Create new houses, update existing records, delete houses (with confirmation)
+- **Conversation History**: Multi-turn dialogue with context retention
 
 **Security Features for AI**:
 - **Rate Limiting**: Requests are throttled to 10 requests per minute to prevent abuse.
@@ -78,9 +85,19 @@ DB_PASSWORD=your_password
 
 **AI / Gemini Configuration:**
 To enable the Three-Eyed Raven chatbot, you must provide a valid Gemini API key:
+
+1. **Get your API key:**
+   - Go to [Google AI Studio](https://aistudio.google.com/app/apikey)
+   - Sign in with your Google account
+   - Click "Create API Key"
+   - Copy the generated key
+
+2. **Add to your .env file:**
 ```env
 GEMINI_API_KEY=your_api_key_here
 ```
+
+3. **Restart your development server** after adding the key.
 
 ## Migration Commands
 
@@ -102,12 +119,40 @@ Visit `http://localhost:8000` to begin your journey.
 ---
 
 ## Example AI Queries
-Once logged in as an archivist, you can query the Three-Eyed Raven with prompts such as:
-- *"Tell me about the history of House Stark."*
-- *"List all the active houses in Westeros."*
-- *"Create a new house named House Manderly with the motto 'Our Promise Kept'."*
-- *"Update House Lannister's description to include their vast wealth."*
-- *"Delete House Bolton from the records."* (This will trigger a confirmation prompt).
+Once logged in as an archivist (user with house edit permissions), click the "Ask the Archivist" button to open the Three-Eyed Raven chat widget. Here are example queries to try:
+
+### Inquiry Examples (Chatbot)
+- *"Show me all houses"* - List all active houses
+- *"Which house has the highest power?"* - Sort and filter
+- *"How many houses have honor above 50?"* - Count with conditions
+- *"Tell me about House Stark"* - Get single house details
+- *"What houses have 'Winter' in their motto?"* - Search by text
+
+### CRUD Examples (Assistant)
+- *"Create a new house called House Martell with motto 'Unbowed, Unbent, Unbroken' and stats 60, 70, 40"*
+- *"Update House Baratheon power to 80"*
+- *"Delete House Greyjoy"* (triggers confirmation prompt)
+
+### Context-Aware Examples
+- *"Show me all houses"* → *"Which ones have power over 50?"* → *"Now filter by honor above 40"*
+
+---
+
+## Chatbot Screenshots
+
+Below are examples of the Three-Eyed Raven in action:
+
+| Inquiry Chat | CRUD Operation |
+|:---:|:---:|
+| ![Chatbot Inquiry](docs/screenshots/chatbot-inquiry.png) | ![Chatbot CRUD](docs/screenshots/chatbot-crud.png) |
+| *Asking about house information* | *Creating a new house via chat* |
+
+| Delete Confirmation | Context Follow-up |
+|:---:|:---:|
+| ![Delete Confirm](docs/screenshots/chatbot-delete.png) | ![Context](docs/screenshots/chatbot-context.png) |
+| *Destructive actions require YES/NO confirmation* | *Multi-turn conversation with context* |
+
+> **Note:** To capture your own screenshots, run the application locally, log in as an archivist, and interact with the Three-Eyed Raven chat widget on the Houses page.
 
 ---
 

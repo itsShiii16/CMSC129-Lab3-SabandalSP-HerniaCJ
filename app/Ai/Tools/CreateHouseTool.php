@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Models\House;
+use App\Services\HouseToolTracker;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request as AiRequest;
@@ -10,8 +11,6 @@ use Stringable;
 
 class CreateHouseTool implements Tool
 {
-    public static ?int $lastCreatedHouseId = null;
-
     public function description(): Stringable|string
     {
         return 'Create a new house in the game. Required fields: name, motto, description, starting_honor (0-100), starting_power (0-100), starting_debt (0-100).';
@@ -60,7 +59,7 @@ class CreateHouseTool implements Tool
             'starting_debt' => $startingDebt,
         ]);
 
-        self::$lastCreatedHouseId = $house->id;
+        HouseToolTracker::setLastCreated($house->id);
 
         $output = "✓ House successfully created and recorded in the archives.\n\n";
         $output .= "=== {$house->name} ===\n";
